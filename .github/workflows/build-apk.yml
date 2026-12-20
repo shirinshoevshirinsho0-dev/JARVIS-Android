@@ -11,7 +11,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,39 +34,29 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Fix JVM targets
+      - name: Create JVM compatibility init script
         working-directory: android-project
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("app/build.gradle.kts")
-          s = p.read_text()
-
-          if "compileOptions" not in s:
-              s = s.replace("android {", """android {
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-          }""", 1)
-
-          if 'jvmTarget = "17"' not in s:
-              s += """
-          
-          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
+          cat > jvm-target-fix.gradle <<'GROOVY'
+          allprojects {
+              afterEvaluate {
+                  def androidExt = extensions.findByName("android")
+                  if (androidExt != null) {
+                      androidExt.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
+                      androidExt.compileOptions.targetCompatibility = JavaVersion.VERSION_17
+                  }
+                  tasks.matching { it.class.name.contains("KotlinCompile") }.configureEach {
+                      if (hasProperty("kotlinOptions")) {
+                          kotlinOptions.jvmTarget = "17"
+                      }
+                  }
               }
           }
-          """
-
-          p.write_text(s)
-          PY
+          GROOVY
 
       - name: Build APK
         working-directory: android-project
-        run: gradle assembleDebug
+        run: gradle -I jvm-target-fix.gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -75,3 +64,4 @@ jobs:
           name: JARVIS-APK
           path: android-project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          
