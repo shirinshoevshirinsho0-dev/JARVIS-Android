@@ -11,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,6 +35,36 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Fix JVM targets
+        working-directory: android-project
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+
+          if "compileOptions" not in s:
+              s = s.replace("android {", """android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }""", 1)
+
+          if 'jvmTarget = "17"' not in s:
+              s += """
+          
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          """
+
+          p.write_text(s)
+          PY
+
       - name: Build APK
         working-directory: android-project
         run: gradle assembleDebug
@@ -43,3 +74,4 @@ jobs:
         with:
           name: JARVIS-APK
           path: android-project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
