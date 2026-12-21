@@ -18,6 +18,9 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
+import android.widget.AdapterView;
 import android.widget.TextView;
 import android.widget.Toast;
 import org.json.JSONObject;
@@ -40,10 +43,14 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private EditText addressInput, tokenInput, messageInput;
     private TextView status, conversation;
+    private Spinner languageSpinner;
+    private String selectedLanguageTag = "";
     private ScrollView scroll;
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private String baseUrl = "", accessToken = "";
+    private static final String[] LANGUAGE_NAMES = {"Язык телефона / системный", "Русский", "English", "Тоҷикӣ", "Узбекский", "Қазақша", "Кыргызча", "中文", "العربية", "हिन्दी", "اردو", "فارسی", "Türkçe", "Deutsch", "Français", "Español", "Português", "Italiano", "日本語", "한국어", "বাংলা", "Українська", "Беларуская", "עברית", "ไทย", "Tiếng Việt", "Bahasa Indonesia", "Nederlands", "Polski", "Հայերեն", "Azərbaycan dili", "پښتو"};
+    private static final String[] LANGUAGE_TAGS = {"", "ru-RU", "en-US", "tg-TJ", "uz-UZ", "kk-KZ", "ky-KG", "zh-CN", "ar-SA", "hi-IN", "ur-PK", "fa-IR", "tr-TR", "de-DE", "fr-FR", "es-ES", "pt-PT", "it-IT", "ja-JP", "ko-KR", "bn-BD", "uk-UA", "be-BY", "he-IL", "th-TH", "vi-VN", "id-ID", "nl-NL", "pl-PL", "hy-AM", "az-AZ", "ps-AF"};
 
     private int dp(float n) { return (int)(n * getResources().getDisplayMetrics().density + 0.5f); }
     private LinearLayout column() {
@@ -78,10 +85,7 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(0);
         prefs = getSharedPreferences("jarvis_settings", MODE_PRIVATE);
         tts = new TextToSpeech(this, result -> {
-            if (result == TextToSpeech.SUCCESS) {
-                int language = tts.setLanguage(new Locale("ru", "RU"));
-                ttsReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED;
-            }
+            if (result == TextToSpeech.SUCCESS) applyTtsLanguage();
         });
         buildUi();
         addressInput.setText(prefs.getString("address", "http://192.168.1.100:8765"));
@@ -95,6 +99,19 @@ public class MainActivity extends Activity {
         TextView title = label("J A R V I S   /   A N D R O I D", 22, true);
         title.setTextColor(Color.rgb(80,195,240)); title.setGravity(Gravity.CENTER);
         root.addView(title, new LinearLayout.LayoutParams(-1, dp(48)));
+        root.addView(label("ЯЗЫК РАСПОЗНАВАНИЯ И ОЗВУЧИВАНИЯ", 12, true));
+        languageSpinner = new Spinner(this);
+        ArrayAdapter<String> languageAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, LANGUAGE_NAMES);
+        languageAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        languageSpinner.setAdapter(languageAdapter);
+        root.addView(languageSpinner, new LinearLayout.LayoutParams(-1, dp(48)));
+        languageSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                selectedLanguageTag = LANGUAGE_TAGS[position];
+                applyTtsLanguage();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
         status = label("● НЕ ПОДКЛЮЧЁН", 13, true); status.setTextColor(Color.rgb(255,190,90)); root.addView(status);
         gap(root,8);
         addressInput = field("Адрес JARVIS на ПК"); root.addView(addressInput, new LinearLayout.LayoutParams(-1, dp(52)));
@@ -182,6 +199,13 @@ public class MainActivity extends Activity {
         if(who.equals("JARVIS") && ttsReady) tts.speak(msg,TextToSpeech.QUEUE_FLUSH,null,"jarvis_reply");
     }
 
+    private void applyTtsLanguage() {
+        if (tts == null) return;
+        Locale locale = selectedLanguageTag.isEmpty() ? Locale.getDefault() : Locale.forLanguageTag(selectedLanguageTag);
+        int result = tts.setLanguage(locale);
+        ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED;
+    }
+
     private void startVoice() {
         if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},REQ_AUDIO); return;
@@ -189,8 +213,8 @@ public class MainActivity extends Activity {
         if(!SpeechRecognizer.isRecognitionAvailable(this)){Toast.makeText(this,"Распознавание речи недоступно на этом устройстве",Toast.LENGTH_LONG).show();return;}
         Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ru-RU");
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT,"Говори, JARVIS слушает");
+        if (!selectedLanguageTag.isEmpty()) intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, selectedLanguageTag);
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, selectedLanguageTag.isEmpty() ? "Говори на языке телефона" : "Говори: " + LANGUAGE_NAMES[languageSpinner.getSelectedItemPosition()]);
         try{startActivityForResult(intent,REQ_SPEECH);}catch(Exception e){Toast.makeText(this,"Не удалось запустить микрофон",Toast.LENGTH_SHORT).show();}
     }
 
